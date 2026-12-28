@@ -2,15 +2,57 @@
 
 **[English](#english)** | **[Русский](#русский)**
 
-> Early development: tested only with two windows on one PC. / Ранняя разработка: проверено только в двух окнах на одном ПК.
+💸 [Support the author / Отблагодарить автора](https://www.donationalerts.com/r/leftgamerr)
+
+<details>
+<summary><b>Screenshots / Скриншоты</b> (host on the left, friend on the right / слева хост, справа друг)</summary>
+
+**A new story: each player picks their own skater / Новая история: каждый выбирает своего скейтера**
+![A new story: each player picks their own skater](docs/select.jpg)
+
+**The same mission, each in their own scene / Одна миссия, у каждого своя сцена**
+![The same mission, each in their own scene](docs/scene.jpg)
+
+**The host is done and waits, the friend still has to do it / Хост выполнил и ждёт, другу ещё надо доделать**
+![The host is done and waits, the friend still has to do it](docs/waiting.jpg)
+
+**BMX**
+![BMX](docs/bmx.jpg)
+
+**Both in the same city / Оба в одном городе**
+![Both in the same city](docs/together.jpg)
+
+**After a level change: both in Beverly Hills / После смены уровня: оба в Беверли-Хиллз**
+![After a level change: both in Beverly Hills](docs/level.jpg)
+
+</details>
+
+> Tested so far with two game windows on one PC, not yet between two PCs. / Пока проверено в двух окнах игры на одном
+> ПК, между двумя ПК ещё нет.
+
+---
 
 ## English
 
 Online co-op for two in the story of **Tony Hawk's American Wasteland** (PC), with or without **reTHAWed**. A follow-up to
 [THUG2 Story Co-op](https://github.com/LeftGamer1/thug2-coop).
 
-The host plays their own Story Mode, the friend joins and skates in the same world; a goal is won once both
-players have done it.
+The host plays their own Story Mode; the friend joins and skates in the same world.
+
+### Features
+
+- Start a new story together: **each player picks their own skater**. Or continue the host's story.
+- The friend gets the host's story (won goals, world flags) on joining; the friend's own story and skater come back
+  after co-op.
+- Shared goals: a goal one player takes starts for both and is won once both have done it.
+- Scenes play for both; a skip by either player skips them for both.
+- Both change level together.
+- Your friend's name and distance over their skater, teleport to your friend, watch your friend, chat.
+- BMX: either player can ride, and the other one sees it.
+- Saving in co-op: the host saves as usual, the friend's save keeps the friend's own story.
+- Optional skater collision (`player_collision`).
+- Plain THAW: borderless window, any resolution, a wider (not stretched) view on wide screens, XInput gamepads.
+  reTHAWed has its own screen settings and gamepad support, so the mod leaves those alone.
 
 ### You need
 
@@ -23,32 +65,84 @@ The mod is developed against the game image shared in the thpsX Discord (the Dis
 to that image's readme, it is the full game with the 1.01 data files and a no-CD exe, last modified by %.gone. on
 March 21, 2018.
 
+### Install
+
+1. Get `dinput8.dll`: there is no ready-made download yet, see [Building](#building). Put it and `coop.ini` next to the
+   game's exe (both players).
+2. In `coop.ini` set `name` (both) and `host_address` (the friend only).
+3. The host needs ports 5150 UDP and 5151 TCP open, or a VPN such as Radmin.
+
 ### Playing
 
-1. Put `dinput8.dll` and `coop.ini` next to the game's exe (both players).
-2. The friend sets `host_address` in `coop.ini`. The host needs ports 5150 UDP and 5151 TCP open, or a VPN such as Radmin.
-3. The host loads their story and presses **F10**. During a story scene, hosting starts when the scene ends.
-4. The friend presses **F11** in the main menu.
+**From the main menu:** the host presses **F10** (co-op is open), the friend presses **F11**, then the host starts a new
+story or continues theirs. In a new story both watch the intro and both choose a skater.
 
-Other options in `coop.ini`: `skip_intro=1` skips the intro movies, `windowed=1` runs plain THAW in a window,
-`run_in_background` (on by default) keeps a windowed game running without the focus.
+**From a running story:** the host presses **F10** in the level, the friend presses **F11** in the main menu. During a
+story scene, co-op starts when the scene ends.
 
-### Not there yet
+| Key | Action |
+|---|---|
+| F10 | host: open co-op |
+| F11 | friend: join |
+| F12 | teleport to your friend |
+| F7 | watch your friend (again: your own camera back) |
+| T | chat |
+| F9 twice | leave co-op |
 
-Shared cutscenes and goal starts, changing levels together, teleport, spectating, chat, the friend's name, a key to leave
-co-op, gamepads. **The friend should not save during co-op yet**: the host's progress may end up in their save.
+The keys and the other settings are in `coop.ini`, with comments: `skip_intro`, the `[display]` section, `[gamepad]`,
+`run_in_background`.
+
+### Good to know
+
+- World objects and traffic are each player's own: a thing one player breaks stays whole for the other.
+- A goal done by one player and still waiting for the friend is dropped when the level changes: do it again there.
+- Goals picked at random (cash, graffiti) may differ between the two players.
+- If a story scene hangs on a line, skip it as usual.
+
+### Help wanted
+
+The mod is new, and most of its tests are automated. Play it and report anything odd in
+[Issues](https://github.com/LeftGamer1/thaw-coop/issues), with `coop.log` from the game folder.
 
 ### Building
 
 `./build.sh` (Docker with a MinGW i686 image, Python 3) makes `out/dinput8.dll`. See [NOTES.md](NOTES.md) for how it works.
+
+### License and credits
+
+MIT, see [LICENSE](LICENSE). Tony Hawk's American Wasteland belongs to Activision, reTHAWed to its authors.
+Made with [Claude](https://www.anthropic.com/claude) in Claude Code, following the
+[coop-anything](https://github.com/cranebeaker/coop-anything) playbook. The gamepad layout comes from
+[PARTYMOD for THUG2](https://github.com/PARTYMANX/partymod-thug2) by PARTYMANX (MIT, see
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
+
+### Support
+
+Like the mod? [Support the author](https://www.donationalerts.com/r/leftgamerr)
+
+---
 
 ## Русский
 
 Онлайн-кооператив на двоих в сюжете **Tony Hawk's American Wasteland** (PC), с **reTHAWed** или без него. Продолжение
 [THUG2 Story Co-op](https://github.com/LeftGamer1/thug2-coop).
 
-Хост проходит свою историю, друг подключается и катается в том же мире; задание засчитывается, когда его
-выполнили оба.
+Хост проходит свою историю, друг подключается и катается в том же мире.
+
+### Что умеет
+
+- Новую историю можно начать вместе: **каждый игрок выбирает своего скейтера**. Или продолжить историю хоста.
+- Друг при входе получает историю хоста (выполненные задания, флаги мира); после коопа его собственная история и
+  скейтер возвращаются.
+- Общие задания: взятое одним задание запускается у обоих и засчитывается, когда его выполнили оба.
+- Сцены идут у обоих, пропуск у любого пропускает у обоих.
+- Переход между уровнями вдвоём.
+- Имя друга и расстояние до него, телепорт к другу, наблюдение за другом, чат.
+- BMX: кататься может любой игрок, второй это видит.
+- Сохранения в коопе: хост сохраняется как обычно, в сейв друга пишется его собственная история.
+- Столкновения скейтеров по желанию (`player_collision`).
+- Чистая THAW: окно без рамки, любое разрешение, на широком экране обзор шире (без растяжения), геймпады XInput.
+  У reTHAWed свои настройки экрана и поддержка геймпадов, их мод не трогает.
 
 ### Что нужно
 
@@ -60,21 +154,57 @@ co-op, gamepads. **The friend should not save during co-op yet**: the host's pro
 Мод делается на образе игры из дискорда thpsX (дискорд сабреддита THPS). Судя по ридми из этого образа, это полная
 версия с файлами 1.01 и no-CD exe, последнее изменение: %.gone., 21 марта 2018.
 
+### Установка
+
+1. Возьмите `dinput8.dll`: готовой сборки для скачивания пока нет, см. [Сборка](#сборка). Положите его и `coop.ini` рядом
+   с exe игры (у обоих).
+2. В `coop.ini` впишите `name` (оба) и `host_address` (только друг).
+3. У хоста должны быть открыты порты 5150 UDP и 5151 TCP, либо нужен VPN вроде Radmin.
+
 ### Как играть
 
-1. Положите `dinput8.dll` и `coop.ini` рядом с exe игры (у обоих).
-2. Друг указывает `host_address` в `coop.ini`. У хоста должны быть открыты порты 5150 UDP и 5151 TCP, либо нужен VPN вроде Radmin.
-3. Хост загружает свою историю и жмёт **F10**. Если идёт сюжетная сцена, хост откроется после неё.
-4. Друг жмёт **F11** в главном меню.
+**Из главного меню:** хост жмёт **F10** (кооператив открыт), друг жмёт **F11**, затем хост начинает новую историю или
+продолжает свою. В новой истории оба смотрят вступление и оба выбирают скейтера.
 
-Другие настройки `coop.ini`: `skip_intro=1` пропускает вступительные ролики, `windowed=1` запускает чистую THAW в окне,
-`run_in_background` (включено) не даёт игре в окне вставать без фокуса.
+**Из уже идущей истории:** хост жмёт **F10** в уровне, друг жмёт **F11** в главном меню. Если идёт сюжетная сцена,
+кооператив начнётся после неё.
 
-### Чего пока нет
+| Клавиша | Действие |
+|---|---|
+| F10 | хост: открыть кооператив |
+| F11 | друг: подключиться |
+| F12 | телепорт к другу |
+| F7 | наблюдать за другом (ещё раз: вернуть свою камеру) |
+| T | чат |
+| F9 дважды | выйти из кооператива |
 
-Общих катсцен и старта заданий, перехода между уровнями вдвоём, телепорта, наблюдения за другом, чата, имени друга, кнопки
-выхода из коопа, геймпадов. **Другу пока лучше не сохраняться в коопе**: в его сейв может попасть прогресс хоста.
+Клавиши и остальные настройки лежат в `coop.ini` с комментариями: `skip_intro`, раздел `[display]`, `[gamepad]`,
+`run_in_background`.
+
+### Полезно знать
+
+- Предметы мира и трафик у каждого свои: сломанное одним у второго остаётся целым.
+- Задание, которое один уже выполнил, а второй ещё нет, при смене уровня сбрасывается: его надо сделать заново.
+- Случайные задания (деньги, граффити) у игроков могут не совпадать.
+- Если сюжетная сцена застряла на реплике, пропустите её как обычно.
+
+### Нужна помощь
+
+Мод новый, и проверен он в основном автотестами. Играйте и пишите обо всём странном в
+[Issues](https://github.com/LeftGamer1/thaw-coop/issues), приложив `coop.log` из папки игры.
 
 ### Сборка
 
 `./build.sh` (Docker с образом MinGW i686, Python 3) собирает `out/dinput8.dll`. Как всё устроено: [NOTES.md](NOTES.md).
+
+### Лицензия и благодарности
+
+MIT, см. [LICENSE](LICENSE). Tony Hawk's American Wasteland принадлежит Activision, reTHAWed — его авторам. Сделано с
+[Claude](https://www.anthropic.com/claude) в Claude Code по плейбуку
+[coop-anything](https://github.com/cranebeaker/coop-anything). Раскладка геймпада взята из
+[PARTYMOD for THUG2](https://github.com/PARTYMANX/partymod-thug2) от PARTYMANX (MIT, см.
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
+
+### Поддержка
+
+Понравился мод? [Отблагодарить автора](https://www.donationalerts.com/r/leftgamerr)

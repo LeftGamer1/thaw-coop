@@ -15,6 +15,7 @@ enum Type : uint32_t {
     kMovieEnded = 7, // either way: u32 cutscene name that just ended (finished or skipped) here
     kSwapModels = 8, // either way: u32 skater object id, u32 other object id (a guest character / pro swap)
     kHostLeft = 9,   // host -> client: the host left the story (back at its main menu)
+    kNewStory = 12,  // host -> client: a new story starts: choose your skater too
     kWrongGame = 11, // host -> client: the host's u32 game variant, not the client's; no co-op
     kGoalDone = 10,  // either way: u32 goal name; a shared goal done here, waiting for the other player
 };

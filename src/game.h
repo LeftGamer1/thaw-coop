@@ -50,6 +50,14 @@ template <class R, class... A> R This(uintptr_t fn, void* self, A... args)
 template <class R, class... A> R Call(uintptr_t fn, A... args) { return reinterpret_cast<R(__cdecl*)(A...)>(fn)(args...); }
 
 inline bool ManagerInNetGame() { return This<bool>(kManagerInNetGame, Deref(kGameNetManager)); }
+inline void* Game() { return Deref(0x0074FB44); } // Game::CGame*
+inline uint8_t* LocalSkater() { return This<uint8_t*>(0x004A0160, Game()); }
+inline uint8_t* Skater(int index) { return This<uint8_t*>(0x004A0200, Game(), index); }
+inline uint8_t* ObjectById(uint32_t id) { return Call<uint8_t*>(0x00432340, id); }
+inline uint8_t* Component(void* object, uint32_t type) { return This<uint8_t*>(0x0042E8C0, object, type); }
+// Obj::CCompositeObject: position, the position of the frame before, orientation, velocity, flags.
+constexpr int kId = 0x18, kPos = 0x68, kOldPos = 0x78, kMatrix = 0x88, kVelocity = 0xC8, kFlags = 0x120;
+constexpr uint32_t kFlagPaused = 1;
 inline void* Career() { return *reinterpret_cast<void**>(static_cast<uint8_t*>(Deref(kSkateModule)) + 0x20); }
 inline void* GoalManager() { return *reinterpret_cast<void**>(static_cast<uint8_t*>(Deref(kSkateModule)) + 0x78); }
 inline CStruct* GoalManagerParams() // which goals are won, seen ... (what a save keeps)
@@ -73,7 +81,9 @@ inline bool GetChecksum(CStruct* s, uint32_t name, uint32_t* out) { return This<
 inline bool GetStructure(CStruct* s, uint32_t name, CStruct** out) { return This<bool>(0x00414830, s, name, out, 0); }
 inline void AddString(CStruct* s, uint32_t name, const char* v) { This<void>(0x00415B70, s, name, v); }
 inline void AddInteger(CStruct* s, uint32_t name, int v) { This<void>(0x00415CA0, s, name, v); }
+inline void AddFloat(CStruct* s, uint32_t name, float v) { This<void>(0x00415D50, s, name, v); }
 inline void AddChecksum(CStruct* s, uint32_t name, uint32_t v) { This<void>(0x00415E00, s, name, v); }
+inline void AddVector(CStruct* s, uint32_t name, float x, float y, float z) { This<void>(0x00415EB0, s, name, x, y, z); }
 inline void AddStructure(CStruct* s, uint32_t name, const CStruct* v) { This<void>(0x00416AD0, s, name, v); }
 inline void Append(CStruct* s, const CStruct* from) { This<void>(0x004169F0, s, from); }
 

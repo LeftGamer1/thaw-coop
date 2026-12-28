@@ -9,5 +9,5 @@ open('out/coop_qb.h', 'w').write('alignas(4) static const unsigned char kCoopQb[
 P
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/w -w /w "${COOP_IMAGE:-thug2coop-mingw:1}" \
   i686-w64-mingw32-g++-posix -std=c++17 -O2 -Wall -Wno-cast-function-type -Iout -shared -static -static-libgcc -static-libstdc++ \
-  -o out/dinput8.dll src/main.cpp src/patch.cpp src/link.cpp src/dinput8.def -lws2_32 -Wl,--enable-stdcall-fixup
+  -o out/dinput8.dll src/main.cpp src/patch.cpp src/link.cpp src/gamepad.cpp src/dinput8.def -lws2_32 -Wl,--enable-stdcall-fixup
 echo built out/dinput8.dll
