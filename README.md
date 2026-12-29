@@ -67,10 +67,12 @@ March 21, 2018.
 
 ### Install
 
-1. Get `dinput8.dll`: there is no ready-made download yet, see [Building](#building). Put it and `coop.ini` next to the
-   game's exe (both players).
-2. In `coop.ini` set `name` (both) and `host_address` (the friend only).
-3. The host needs ports 5150 UDP and 5151 TCP open, or a VPN such as Radmin.
+1. Download `thaw-coop.zip` from [Releases](https://github.com/LeftGamer1/thaw-coop/releases).
+2. Unpack the archive into the game folder (the one with `THAW.exe`), replacing files.
+3. In `coop.ini` set `name=` (both) and `host_address=` (the friend only).
+4. The host's UDP 5150 and TCP 5151 must be reachable (Radmin VPN / ZeroTier / Porthole).
+
+Details: [README_EN.txt](README_EN.txt) (settings, controls, limits, troubleshooting).
 
 ### Playing
 
@@ -106,12 +108,13 @@ The mod is new, and most of its tests are automated. Play it and report anything
 
 ### Building
 
-`./build.sh` (Docker with a MinGW i686 image, Python 3) makes `out/dinput8.dll`. See [NOTES.md](NOTES.md) for how it works.
+`./build.sh` (Docker with a MinGW i686 image, Python 3) makes `out/dinput8.dll`, `./pack.sh` makes
+`out/thaw-coop.zip`. See [NOTES.md](NOTES.md) for how it works.
 
 ### License and credits
 
 MIT, see [LICENSE](LICENSE). Tony Hawk's American Wasteland belongs to Activision, reTHAWed to its authors.
-Made with [Claude](https://www.anthropic.com/claude) in Claude Code, following the
+Made with [Claude Opus 5.6](https://www.anthropic.com/claude) in Claude Code, following the
 [coop-anything](https://github.com/cranebeaker/coop-anything) playbook. The gamepad layout comes from
 [PARTYMOD for THUG2](https://github.com/PARTYMANX/partymod-thug2) by PARTYMANX (MIT, see
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
@@ -156,10 +159,12 @@ Like the mod? [Support the author](https://www.donationalerts.com/r/leftgamerr)
 
 ### Установка
 
-1. Возьмите `dinput8.dll`: готовой сборки для скачивания пока нет, см. [Сборка](#сборка). Положите его и `coop.ini` рядом
-   с exe игры (у обоих).
-2. В `coop.ini` впишите `name` (оба) и `host_address` (только друг).
-3. У хоста должны быть открыты порты 5150 UDP и 5151 TCP, либо нужен VPN вроде Radmin.
+1. Скачайте `thaw-coop.zip` из [Releases](https://github.com/LeftGamer1/thaw-coop/releases).
+2. Распакуйте архив в папку игры (где лежит `THAW.exe`) с заменой.
+3. В `coop.ini` впишите `name=` (оба) и `host_address=` (только друг).
+4. У хоста должны быть доступны UDP 5150 и TCP 5151 (Radmin VPN / ZeroTier / Porthole).
+
+Подробно — в [README_RU.txt](README_RU.txt): настройки, управление, ограничения, решение проблем.
 
 ### Как играть
 
@@ -195,12 +200,13 @@ Like the mod? [Support the author](https://www.donationalerts.com/r/leftgamerr)
 
 ### Сборка
 
-`./build.sh` (Docker с образом MinGW i686, Python 3) собирает `out/dinput8.dll`. Как всё устроено: [NOTES.md](NOTES.md).
+`./build.sh` (Docker с образом MinGW i686, Python 3) собирает `out/dinput8.dll`, `./pack.sh` —
+`out/thaw-coop.zip`. Как всё устроено: [NOTES.md](NOTES.md).
 
 ### Лицензия и благодарности
 
 MIT, см. [LICENSE](LICENSE). Tony Hawk's American Wasteland принадлежит Activision, reTHAWed — его авторам. Сделано с
-[Claude](https://www.anthropic.com/claude) в Claude Code по плейбуку
+[Claude Opus 5.6](https://www.anthropic.com/claude) в Claude Code по плейбуку
 [coop-anything](https://github.com/cranebeaker/coop-anything). Раскладка геймпада взята из
 [PARTYMOD for THUG2](https://github.com/PARTYMANX/partymod-thug2) от PARTYMANX (MIT, см.
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
