@@ -195,6 +195,9 @@ const uintptr_t kContentInNetGameCalls[] = {
     0x00560324, 0x005607EB, 0x00560907, 0x005613FC, 0x0056193E, 0x00561969, 0x0056274A,
 };
 
+// CGoalManager::AddGoal calls every goal giver "Judge" in a network game: in co-op they keep the story's names.
+bool __cdecl GoalInNetGame(void*, void*) { return g_role == Role::None && game::ManagerInNetGame(); }
+
 // handle_join_request asks for the game mode's name to see whether a game is in progress (then the joiner only
 // watches): the co-op host answers "net lobby", so the friend joins as a player in the middle of the story.
 uint32_t __fastcall GameModeNameForJoin(void* mode, void*)
@@ -352,6 +355,40 @@ void SendSpawn(const char* script, game::CStruct* params)
     link::Send(link::kSpawn, g_buffer, 4 + size);
 }
 
+bool SceneRunning() // a story scene, or a cutscene from a file (the THUG2 story in reTHAWed)
+{
+    int* scene = ScriptInt("igc_playing");
+    int* cutscene = ScriptInt("cutscene_is_playing");
+    return (scene && *scene) || (cutscene && *cutscene);
+}
+
+// A goal's opening scene: from its start until the scene is over. A goal won during it (a combo that already beats the
+// next goal, or the other player's win) breaks the scene's scripts and crashes the game: such a win waits for its end.
+DWORD g_openingFrom = 0, g_openingScene = 0; // when a goal was started here; when its scene was last seen
+std::vector<std::pair<uint32_t, bool>> g_heldWins; // goal, won by the other player's message
+bool OpeningRunning()
+{
+    if (!g_openingFrom)
+        return false;
+    DWORD now = GetTickCount();
+    if (SceneRunning())
+        g_openingScene = now;
+    if (now - (g_openingScene ? g_openingScene : g_openingFrom) < (g_openingScene ? 500u : 1000u))
+        return true;
+    g_openingFrom = g_openingScene = 0;
+    return false;
+}
+bool HoldWin(uint32_t name, bool fromPeer)
+{
+    if (!OpeningRunning())
+        return false;
+    if (std::find(g_heldWins.begin(), g_heldWins.end(), std::make_pair(name, fromPeer)) == g_heldWins.end()) {
+        Log("goal %08X won during a goal's opening scene: waits for its end", name);
+        g_heldWins.push_back({name, fromPeer});
+    }
+    return true;
+}
+
 // A goal one player starts starts for the other too (coop_remote_start_goal decides whether it can).
 bool(__thiscall* g_activateGoal)(void*, uint32_t, int) = nullptr;
 bool __fastcall ActivateGoalHook(void* manager, void*, uint32_t name, int quiet)
@@ -359,6 +396,8 @@ bool __fastcall ActivateGoalHook(void* manager, void*, uint32_t name, int quiet)
     bool active = g_activateGoal(manager, name, quiet);
     if (active && InCoopSession()) {
         Log("goal %08X started -> other player", name);
+        g_openingFrom = GetTickCount();
+        g_openingScene = 0;
         game::Params p;
         game::AddChecksum(&p, game::Checksum("goal_id"), name);
         SendSpawn("coop_remote_start_goal", &p);
@@ -371,6 +410,8 @@ bool __fastcall WinGoalHook(void* manager, void*, uint32_t name)
 {
     if (g_applying || !InCoopSession())
         return g_winGoal(manager, name);
+    if (HoldWin(name, false))
+        return true;
     if (!g_doneThere.count(name)) {
         if (g_doneHere.insert(name).second) {
             Log("goal %08X done here, waiting for the other player", name);
@@ -387,11 +428,27 @@ bool __fastcall WinGoalHook(void* manager, void*, uint32_t name)
 
 void WinFromPeer(uint32_t name)
 {
+    if (HoldWin(name, true))
+        return;
     g_doneHere.erase(name);
     g_doneThere.erase(name);
     g_applying = true;
     g_winGoal(game::GoalManager(), name);
     g_applying = false;
+}
+
+void UpdateHeldWins()
+{
+    if (OpeningRunning() || g_heldWins.empty()) // (asked every frame: it follows the scene)
+        return;
+    auto held = std::move(g_heldWins);
+    g_heldWins.clear();
+    for (auto& win : held) {
+        if (win.second)
+            WinFromPeer(win.first);
+        else
+            WinGoalHook(game::GoalManager(), nullptr, win.first);
+    }
 }
 
 // Co-op is over for the friend: `script` takes them to the main menu, where their own story comes back.
@@ -419,12 +476,6 @@ void LeaveCoop()
     }
 }
 
-bool SceneRunning() // a story scene, or a cutscene from a file (the THUG2 story in reTHAWed)
-{
-    int* scene = ScriptInt("igc_playing");
-    int* cutscene = ScriptInt("cutscene_is_playing");
-    return (scene && *scene) || (cutscene && *cutscene);
-}
 void MoveSelf(const float* p) // the local skater to a point, standing still
 {
     uint8_t* self = game::LocalSkater();
@@ -826,8 +877,11 @@ bool g_keepGoalParams = false;
 void(__thiscall* g_levelUnload)(void*) = nullptr;
 void __fastcall LevelUnloadHook(void* goals, void*) // a save calls it: it would write the host's goals into the save
 {
-    if (!g_keepGoalParams)
+    if (!g_keepGoalParams) {
+        g_heldWins.clear();
+        g_openingFrom = g_openingScene = 0;
         g_levelUnload(goals);
+    }
 }
 bool StoryFile(CStruct* p)
 {
@@ -1391,6 +1445,7 @@ void __fastcall OnFrame(void* skate, void*)
             *reinterpret_cast<uint32_t*>(other + game::kFlags) &= ~game::kFlagPaused;
     if (g_spectated && (!InCoopSession() || FriendSkater() != g_spectated || SceneRunning()))
         StopSpectate();
+    UpdateHeldWins();
     UpdateLabel();
     UpdateBike();
     static bool teleportDown, leaveDown, spectateDown, chatDown;
@@ -1453,6 +1508,51 @@ template <class Fn> void Detour(uintptr_t address, std::initializer_list<uint8_t
     }
 }
 
+// The head model of a scene copies its pose from the skater's (IGCHead node). When that object is already gone (someone
+// left, or the scene was replaced) the game reads through null: the head keeps the pose of its own branch instead.
+void(__thiscall* g_igcHeadEvaluate)(uint8_t*, void*, void*) = nullptr;
+void __fastcall IgcHeadEvaluateHook(uint8_t* node, void*, void* pose, void* context)
+{
+    void* source = game::This<void*>(0x004331E0, game::Deref(0x007429F0), *reinterpret_cast<uint32_t*>(node + 0x24));
+    uint8_t* skeleton = source ? game::Component(source, 0x222756D5) : nullptr;
+    if (skeleton && *reinterpret_cast<void**>(skeleton + 0x18))
+        return g_igcHeadEvaluate(node, pose, context);
+    static bool logged = false;
+    if (!logged)
+        Log("a scene's head has lost its skater: not posed");
+    logged = true;
+    uint8_t* link = *reinterpret_cast<uint8_t**>(node + 4);
+    void** child = link ? *reinterpret_cast<void***>(link + 4) : nullptr;
+    if (child && *child)
+        game::This<void>((*static_cast<uintptr_t**>(*child))[0x14 / 4], *child, pose, context);
+}
+
+// Leaving a session takes the other player's entry away before their skater: the level's cleanup then resets a skater
+// without a player and reads through null.
+void(__thiscall* g_resetAnimation)(uint8_t*) = nullptr;
+void __fastcall ResetAnimationHook(uint8_t* skater, void*)
+{
+    if (game::This<void*>(0x004A24F0, game::Deref(game::kGameNetManager), *reinterpret_cast<uint32_t*>(skater + 0x2F0)))
+        g_resetAnimation(skater);
+    else
+        Log("a skater without a player: animation not reset");
+}
+
+// A script calls a function of a component its object does not have (or no longer has): "false", not a crash.
+uint32_t __fastcall NoComponentCall(void*, void*, uint32_t function, void*, void*)
+{
+    Log("script function %08X: its object has no such component", function);
+    return 0;
+}
+uint8_t* __fastcall ComponentForScript(void* object, void*, uint32_t type)
+{
+    static uintptr_t table[12];
+    static uintptr_t* none = table;
+    table[0x2C / 4] = reinterpret_cast<uintptr_t>(&NoComponentCall);
+    uint8_t* component = object ? game::Component(object, type) : nullptr;
+    return component ? component : reinterpret_cast<uint8_t*>(&none);
+}
+
 // The "disc error" screen (it crashes in a window): which file and why goes to the log first.
 void(__cdecl* g_fatalFileError)(int, const char*) = nullptr;
 void __cdecl FatalFileErrorHook(int error, const char* file)
@@ -1469,6 +1569,7 @@ void __cdecl RegisterCFunctionsHook(const game::CFuncEntry* table, uint32_t coun
     Call<void>(kRegisterCFunctions, kFunctions, static_cast<uint32_t>(sizeof(kFunctions) / sizeof(kFunctions[0])));
     for (uintptr_t site : kContentInNetGameCalls)
         Retarget(site, reinterpret_cast<void*>(&ContentInNetGame), kManagerInNetGame);
+    Retarget(0x00565DA9, reinterpret_cast<void*>(&GoalInNetGame), 0x00483B20);
     const uint8_t addChecksum = 0xE8;
     if (patch::Matches(0x0048FE33, &addChecksum, 1)) {
         g_cutsceneAddChecksum = reinterpret_cast<decltype(g_cutsceneAddChecksum)>(0x0048FE38 + *reinterpret_cast<const int32_t*>(0x0048FE34));
@@ -1514,6 +1615,9 @@ void __cdecl RegisterCFunctionsHook(const game::CFuncEntry* table, uint32_t coun
     Detour(0x005601F0, {0x53, 0x55, 0x8B, 0x6C, 0x24, 0x0C}, reinterpret_cast<void*>(&ActivateGoalHook), &g_activateGoal);
     Detour(0x005613F0, {0x83, 0xEC, 0x08, 0x53, 0x8B, 0xD9}, reinterpret_cast<void*>(&LevelUnloadHook), &g_levelUnload);
     Detour(0x0043D0D0, {0x6A, 0xFF, 0x68, 0xA8, 0xA9, 0x6C, 0x00}, reinterpret_cast<void*>(&ToServerHook), &g_toServer);
+    Detour(0x005061F0, {0x83, 0xEC, 0x5C, 0x55, 0x56, 0x8B, 0xF1}, reinterpret_cast<void*>(&IgcHeadEvaluateHook), &g_igcHeadEvaluate);
+    Detour(0x0058FAA0, {0x56, 0x8B, 0xF1, 0x8B, 0x86, 0xF0, 0x02, 0x00, 0x00}, reinterpret_cast<void*>(&ResetAnimationHook), &g_resetAnimation);
+    Retarget(0x00410AE5, reinterpret_cast<void*>(&ComponentForScript), 0x0042E8C0);
     Detour(0x0054A8E0, {0x56, 0x8B, 0xF1, 0x8B, 0x06}, reinterpret_cast<void*>(&PlayerCollisionHook), &g_playerCollision);
     if (g_settings.skipIntro)
         WrapFunction("PlayMovie", &PlayMovieHook, &g_playMovie);

@@ -82,6 +82,14 @@
   friend's game there (3 of 3): the scene's last step moves the skater after the level is unloaded. The mod skips the move.
 - Cutscene sound: the picture follows the clock (vblanks), and Bink's frame number stays within 17 ms of it over 30 s,
   with one game running and with two. The offset at the start of a scene was not measured.
+- Goal givers' names: `CGoalManager::AddGoal` overwrites `pro` and `full_name` with "NetJudge" / "Judge" in a network game
+  (test at 0x565DA9). The mod answers "no" there in co-op.
+- A goal won during its own opening scene breaks the scene: script assert "No direction specified and no old one exists",
+  or a fault at 0x42E8C1 / 0x410AEE. It happens when a landed combo already beats the next goal of the chain. The mod holds
+  such a win until the scene is over (`HoldWin`).
+- The IGCHead node (0x5061F0) copies a head's pose from another object and does not check that it still exists: guarded.
+- When the friend leaves, their list of players can be empty before the skaters are gone: `CSkater::ResetAnimation`
+  (0x58FAA0) then reads through null: guarded.
 
 ## Unknown
 
@@ -119,6 +127,9 @@ faults and error windows. Goals were won by a script command, not by playing. Sk
 | THUG2 story: from the menu and joined later, cutscenes, a shared goal, next chapter, own story back | - | PASS |
 | THUG2 story: next chapter in the same level (4 to 5), asked for by the friend; the friend leaves during its scene | - | PASS |
 | THUG2 story: the friend's save keeps their own story | - | PASS |
+| v1.1: goal givers keep their names, also after a level change | PASS | PASS (THUG2 story) |
+| v1.1: a goal won during its opening scene (v1.0 crashed under reTHAWed, 2 of 2) | PASS | PASS |
+| v1.1: one combo beats two goals of a chain, combos landed by a test bot (v1.0 crashed) | PASS | not run |
 | Borderless and windowed mode | PASS (earlier build) | not used there |
 
 Not tested: two PCs, real lag, long sessions, missions played by hand from start to end, exclusive full screen, a real
