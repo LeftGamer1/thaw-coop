@@ -4,6 +4,10 @@
 
 💸 [Support the author / Отблагодарить автора](https://www.donationalerts.com/r/leftgamerr)
 
+[![THAW Story Co-op: video / видео](https://img.youtube.com/vi/mPXWWk0cJ-0/maxresdefault.jpg)](https://www.youtube.com/watch?v=mPXWWk0cJ-0)
+
+▶ [Watch on YouTube / Смотреть на YouTube](https://www.youtube.com/watch?v=mPXWWk0cJ-0)
+
 <details>
 <summary><b>Screenshots / Скриншоты</b> (host on the left, friend on the right / слева хост, справа друг)</summary>
 
