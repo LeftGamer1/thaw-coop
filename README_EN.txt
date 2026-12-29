@@ -58,7 +58,9 @@ WHAT IS SHARED
   - The host's story: won goals and world flags. The friend gets it on joining.
   - Goals: a goal one player takes starts for both and is won once both have done it.
   - Scenes play for both; a skip by either player skips them for both.
-  - Both change level together.
+  - Both change level together; the friend starts each level where the host is.
+  - With reTHAWed: its Tony Hawk's Underground 2 story works in co-op too, with the same chapter, goals and cutscenes
+    for both.
   - BMX: either player can ride, and the other one sees it.
   - Saving in co-op: the host saves as usual, the friend's save keeps the friend's own story. The friend's own story
     and skater come back after co-op.
@@ -70,6 +72,8 @@ LIMITS
   - A goal done by one player and still waiting for the friend is dropped when the level changes: do it again there.
   - Goals picked at random (cash, graffiti) may differ between the two players.
   - Leave co-op before you load a story.
+  - THUG2 story: both skate as their own Classic skater (reTHAWed does that), and each player watches or skips the big
+    cutscenes on their own. Only a few chapters were tested, not the whole story.
 
 IF IT DOESN'T WORK
 ------------------

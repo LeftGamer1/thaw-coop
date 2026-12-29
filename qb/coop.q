@@ -15,11 +15,13 @@ script coop_leave_current_game
     SetGameType career
     SetCurrentGameType
     // The Classic skater is the current one until a story is played: the model on this screen has to follow the switch.
+    // The game knows which one the story has: THAW's its own, reTHAWed's THUG2 story the Classic one.
     load_pro_skater_get_current_skater_name
-    if NOT ( <current_skater> = custom_story )
+    load_pro_skater_get_desired_skater_profile_name
+    if NOT ( <current_skater> = <desired_skater_profile_name> )
         change coop_new_look = 1
     endif
-    SelectCurrentSkater Name = custom_story
+    SelectCurrentSkater Name = <desired_skater_profile_name>
     FlushDeadObjects
     InitSkaterHeaps
     InitNetMiscHeap
@@ -27,6 +29,75 @@ script coop_leave_current_game
 endscript
 
 coop_new_look = 0
+
+// Which of reTHAWed's stories this game plays (plain THAW has only its own).
+script coop_note_story
+    if ScriptExists rtsm_is_thug2
+        if rtsm_is_thug2
+            CoopStory id = thug2
+        else
+            CoopStory id = thaw
+        endif
+    endif
+endscript
+
+// --- THUG2's story: chapters. The host's game moves on to the next one, the friend's shows the closing scenes too.
+script coop_orig_GotoNextChapter
+endscript
+script GotoNextChapter
+    if CoopInSession
+        GetCurrentChapter
+        if NOT CoopIsHost
+            CoopLog 'client: the chapter is done, the host moves on'
+            CoopSendSpawn call = coop_host_next_chapter params = { chapter_done = <Chapter> }
+            return
+        endif
+        if ( coop_next_from = <Chapter> )
+            return
+        endif
+        change coop_next_from = <Chapter>
+        CoopLog 'host: next chapter'
+        CoopSendSpawn call = coop_client_end_chapter
+    endif
+    coop_orig_GotoNextChapter <...>
+endscript
+coop_next_from = -1
+
+script coop_host_next_chapter
+    GetCurrentChapter
+    if ( <Chapter> = <chapter_done> )
+        GotoNextChapter
+    endif
+endscript
+
+script coop_client_end_chapter
+    exit_pause_menu
+    dialog_box_exit
+    coop_wait_for_scene
+    EndCurrentChapter callback = nullscript
+endscript
+
+script coop_orig_loadcurrentchapter
+endscript
+script loadcurrentchapter
+    change coop_next_from = -1
+    if CoopInSession
+        if NOT CoopIsHost
+            return
+        endif
+        GetCurrentChapterInfo
+        if LevelIs <level> // the next chapter is in the same level: nothing else tells the friend
+            CoopSendCareer
+            CoopSendSpawn call = coop_client_start_chapter
+        endif
+    endif
+    coop_orig_loadcurrentchapter
+endscript
+script coop_client_start_chapter
+    coop_wait_for_scene
+    CoopLog 'client: next chapter'
+    startcurrentchapter
+endscript
 
 script coop_level_runs
     if NOT ( coop_new_look = 1 )
@@ -49,6 +120,16 @@ script coop_wait_for_scene
             wait 10 gameframes
         repeat
         wait 30 gameframes
+    endif
+    if ( cutscene_is_playing = 1 )
+        coop_message text = 'Co-op: starts when this scene ends'
+        begin
+            if ( cutscene_is_playing = 0 )
+                break
+            endif
+            wait 10 gameframes
+        repeat
+        wait 60 gameframes
     endif
     // A level that is still loading would finish on top of ours (the main menu loads anew after its demo movie).
     if IsTrue is_changing_levels
@@ -95,6 +176,7 @@ endscript
 script coop_host_open_level
     coop_level = <level>
     CoopLog 'host: start'
+    coop_note_story
     CoopSetRole 1
     coop_leave_current_game
     SetServerMode on
@@ -118,6 +200,7 @@ script coop_join_start
         return
     endif
     CoopLog 'client: start'
+    coop_note_story
     killspawnedscript name = attract_mode_timer
     wait 10 gameframes
     CoopSetRole 2
@@ -243,6 +326,7 @@ script coop_teleport
 endscript
 
 script coop_friend_label
+    pos = ( (1.0, 0.0) * <x> + (0.0, 1.0) * <y> )
     if NOT ScreenElementExists id = coop_friend_name
         SetScreenElementLock id = root_window Off
         CreateScreenElement {
@@ -251,14 +335,14 @@ script coop_friend_label
             id = coop_friend_name
             font = small
             text = <text>
-            pos3D = <pos>
+            Pos = <pos>
             just = [ center bottom ]
-            scale = <scale>
+            scale = 0.8
             rgba = [ 90 110 128 110 ]
             z_priority = 3
         }
     else
-        SetScreenElementProps id = coop_friend_name text = <text> pos3D = <pos> scale = <scale>
+        SetScreenElementProps id = coop_friend_name text = <text> Pos = <pos>
     endif
 endscript
 
@@ -524,7 +608,17 @@ endscript
 script story_options_change_level
     if CoopInLobby
         if NOT GotParam continue_story
-            CoopNewStory
+            // reTHAWed's THUG2 story has no skater selection: the friend joins as they are.
+            choose = 1
+            if ScriptExists rtsm_is_thug2
+                if rtsm_is_thug2
+                    choose = 0
+                endif
+            endif
+            if ( <choose> = 1 )
+                CoopNewStory
+            endif
+            RemoveParameter choose
         endif
     endif
     coop_orig_story_options_change_level <...>
@@ -611,6 +705,10 @@ script coop_host_prepare_friend
         if NOT CoopInSession
             break
         endif
+        if ( coop_friend_busy = 1 )
+            change coop_friend_busy = 0
+            frames = 0
+        endif
         if ( <frames> > 1200 )
             CoopLog 'host: no answer from the friend'
             break
@@ -620,12 +718,23 @@ script coop_host_prepare_friend
     repeat
 endscript
 
+coop_friend_busy = 0
+script coop_host_friend_busy
+    change coop_friend_busy = 1
+endscript
 script coop_host_friend_ready
     change coop_friend_ready = 1
 endscript
 
 script coop_client_prepare_level
     // A scene running here (it can be this player's own) would lose its people in the middle.
+    begin
+        if ( cutscene_is_playing = 0 )
+            break
+        endif
+        CoopSendSpawn call = coop_host_friend_busy
+        wait 60 gameframes
+    repeat
     coop_skip_scene
     CoopLog 'client: taking the old level down'
     exit_pause_menu

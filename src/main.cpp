@@ -140,6 +140,7 @@ void LoadSettings()
 
 // --- co-op state ------------------------------------------------------------------------------------------------
 
+float g_labelX = 0, g_labelY = 0, g_labelNear = 0; // the friend's label as last drawn (for the tests)
 enum class Role { None, Host, Client };
 Role g_role = Role::None;
 bool g_applying = false;     // doing what the other player's game sent: don't send it back
@@ -153,6 +154,9 @@ bool g_lobby = false;        // host: co-op opened in the main menu, the story i
 bool g_inviteFriend = false; // host: send the story and "join now" once the level runs (a join during the loading is lost)
 bool g_newStory = false;     // host's lobby: it is a new story, the friend chooses a skater as well
 bool g_choosing = false;     // client: choosing a skater for the new story
+uint32_t g_level = 0;         // the last level launched (its script's name)
+bool g_startAtHost = false;  // client: a level was launched, move to the host once both are in it
+bool g_levelReady = false;   // this player's level has been running for a second, with no scene
 bool g_inLevel = false;      // the last level launched wasn't the main menu
 
 // Both players need the same game: reTHAWed brings its own scripts, models and levels.
@@ -224,8 +228,26 @@ int __fastcall GetMaxPlayersHook(void* manager, void*) { return g_role != Role::
 uint8_t g_buffer[0x40000];
 constexpr uint32_t kCoopGoals = 0xC0090A15; // our name for the goal manager's state inside the sent structure
 
+// reTHAWed has several stories (THAW's, THUG2's). Its own data for all of them (chapter, scenes seen, flags) is part of
+// what the career writes and reads; which one is being played is not, so it is sent along. 0: a game without them.
+constexpr uint32_t kCoopStory = 0xC0090A16;
+uint32_t g_story = 0;
+
+void CallStoryFunction(const char* name, uint32_t story)
+{
+    uint8_t* symbol = game::Symbol(game::Checksum(name));
+    if (!symbol || symbol[2] != 8)
+        return;
+    game::Params p;
+    if (story)
+        game::AddChecksum(&p, 0, story);
+    (*reinterpret_cast<game::CFunc*>(symbol + 0xC))(&p, nullptr);
+}
+
 uint32_t WriteCareer(uint8_t* buffer, uint32_t size)
 {
+    if (g_story)
+        CallStoryFunction("RT_StoreStatGoalsData", 0); // the running story's stat goals go into its data first
     // The loaded level's goals keep "won" to themselves until LevelUnload writes it to the params (a save does the same).
     if (void* goals = game::GoalManager())
         game::This<void>(0x005613F0, goals);
@@ -233,6 +255,8 @@ uint32_t WriteCareer(uint8_t* buffer, uint32_t size)
     game::This<void>(0x00595250, game::Career(), static_cast<game::CStruct*>(&s)); // WriteIntoStructure
     if (game::CStruct* goals = game::GoalManagerParams())
         game::AddStructure(&s, kCoopGoals, goals);
+    if (g_story)
+        game::AddChecksum(&s, kCoopStory, g_story);
     return game::WriteToBuffer(&s, buffer, size);
 }
 
@@ -246,6 +270,13 @@ void ReadCareer(const uint8_t* data)
     if (own && game::GetStructure(&s, kCoopGoals, &saved) && saved) {
         game::Clear(own);
         game::Append(own, saved);
+    }
+    uint32_t story = 0;
+    if (g_story && game::GetChecksum(&s, kCoopStory, &story) && story != g_story) {
+        g_story = story;
+        CallStoryFunction("RTSM_ChooseStory", story);
+        CallStoryFunction("RT_ReadStatGoalsData", story);
+        Log("story %08X is the current one", story);
     }
 }
 
@@ -284,8 +315,16 @@ void KeepOwnCareer()
     g_ownCareer.assign(g_buffer, g_buffer + own);
 }
 
-void SendCareer()
+std::vector<uint8_t> g_launchCareer; // host: the story as it was when the level was launched
+
+// `launch`: for a friend who comes in during a chapter's opening scene, so that theirs plays it too.
+void SendCareer(bool launch = false)
 {
+    if (launch && !g_launchCareer.empty()) {
+        Log("career at the level's start -> client (%u bytes)", static_cast<unsigned>(g_launchCareer.size()));
+        link::Send(link::kCareer, g_launchCareer.data(), g_launchCareer.size());
+        return;
+    }
     uint32_t size = WriteCareer(g_buffer, sizeof(g_buffer));
     Log("career -> client (%u bytes)", size);
     if (size)
@@ -380,10 +419,29 @@ void LeaveCoop()
     }
 }
 
+bool SceneRunning() // a story scene, or a cutscene from a file (the THUG2 story in reTHAWed)
+{
+    int* scene = ScriptInt("igc_playing");
+    int* cutscene = ScriptInt("cutscene_is_playing");
+    return (scene && *scene) || (cutscene && *cutscene);
+}
+void MoveSelf(const float* p) // the local skater to a point, standing still
+{
+    uint8_t* self = game::LocalSkater();
+    if (!self)
+        return;
+    std::memcpy(self + game::kPos, p, 16);
+    std::memcpy(self + game::kOldPos, p, 16);
+    if (auto* core = *reinterpret_cast<uint8_t**>(self + 0x2B8))
+        std::memcpy(core + 0xA8, p, 16);
+    std::memset(self + game::kVelocity, 0, 12);
+    game::This<void>(0x00430310, self, 1); // SetTeleported
+    Log("teleported to %.0f %.0f %.0f", p[0], p[1], p[2]);
+}
 void OnLinkMessage(uint32_t type, const uint8_t* data, uint32_t size)
 {
     uint32_t name = 0;
-    if (size == 4)
+    if (size == 4 || type == link::kHere)
         std::memcpy(&name, data, 4);
     switch (type) {
     case link::kHello:
@@ -446,6 +504,22 @@ void OnLinkMessage(uint32_t type, const uint8_t* data, uint32_t size)
     case link::kJoined:
         Log("client joined");
         g_clientJoined = true;
+        break;
+    case link::kWhere:
+        if (uint8_t* self = g_role == Role::Host && g_levelReady && name == g_level ? game::LocalSkater() : nullptr) {
+            uint32_t here[4] = {g_level};
+            std::memcpy(here + 1, self + game::kPos, 12);
+            link::Send(link::kHere, here, sizeof(here));
+        }
+        break;
+    case link::kHere:
+        if (g_role == Role::Client && g_startAtHost && g_levelReady && size == 16 && name == g_level) {
+            g_startAtHost = false;
+            float p[4] = {0, 0, 0, 1};
+            std::memcpy(p, data + 4, 12);
+            MoveSelf(p); // exactly there: a step aside may be behind a wall or in a closed part of the city
+            Log("client: starts where the host is");
+        }
         break;
     case link::kGoalDone:
         Log("goal %08X done by the other player", name);
@@ -563,6 +637,21 @@ bool __cdecl CoopCloseLobby(CStruct*, CScript*)
 {
     g_lobby = g_newStory = g_peerOk = false;
     link::Close();
+    return true;
+}
+// CoopStory id=<reTHAWed's story>: the one this game plays now.
+bool __cdecl CoopStory(CStruct* p, CScript*)
+{
+    g_story = 0;
+    if (p)
+        game::GetChecksum(p, game::Checksum("id"), &g_story);
+    Log("this game's story: %08X", g_story);
+    return true;
+}
+bool __cdecl CoopSendCareer(CStruct*, CScript*)
+{
+    if (g_role == Role::Host && g_clientJoined)
+        SendCareer();
     return true;
 }
 bool __cdecl CoopInLobby(CStruct*, CScript*) { return g_lobby; }
@@ -717,18 +806,12 @@ bool __cdecl CoopTeleportToFriend(CStruct*, CScript*)
     std::memcpy(p, other + game::kPos, sizeof(p));
     p[0] += 60.0f; // beside, not inside
     p[1] += 10.0f;
-    std::memcpy(self + game::kPos, p, sizeof(p));
-    std::memcpy(self + game::kOldPos, p, sizeof(p));
-    if (auto* core = *reinterpret_cast<uint8_t**>(self + 0x2B8))
-        std::memcpy(core + 0xA8, p, sizeof(p));
-    std::memset(self + game::kVelocity, 0, 12);
-    game::This<void>(0x00430310, self, 1); // SetTeleported
-    Log("teleported to %.0f %.0f %.0f", p[0], p[1], p[2]);
+    MoveSelf(p);
     return true;
 }
 const game::CFuncEntry kFunctions[] = {
     {"CoopOpenLobby", &CoopOpenLobby}, {"CoopCloseLobby", &CoopCloseLobby}, {"CoopInLobby", &CoopInLobby},
-    {"CoopNewStory", &CoopNewStory}, {"CoopChoosing", &CoopChoosing}, {"CoopKeepLook", &CoopKeepLook},
+    {"CoopNewStory", &CoopNewStory}, {"CoopStory", &CoopStory}, {"CoopSendCareer", &CoopSendCareer}, {"CoopChoosing", &CoopChoosing}, {"CoopKeepLook", &CoopKeepLook},
     {"CoopSpawn", &CoopSpawn}, {"CoopJoinRefused", &CoopJoinRefused}, {"CoopWasActive", &CoopWasActive}, {"CoopInSession", &CoopInSession}, {"CoopSendSpawn", &CoopSendSpawn},
     {"CoopSendsBike", &CoopSendsBike}, {"CoopFriendBike", &CoopFriendBike},
     {"CoopGoalWaiting", &CoopGoalWaiting}, {"CoopTeleportToFriend", &CoopTeleportToFriend},
@@ -806,6 +889,9 @@ bool __cdecl LaunchLevelHook(CStruct* p, CScript* s)
         game::GetChecksum(p, game::Checksum("level"), &level);
     g_inLevel = level != 0 && level != game::Checksum("load_z_mainmenu");
     g_startup = false;
+    g_level = level;
+    g_levelReady = false;
+    g_startAtHost = g_role == Role::Client && g_selfJoined && g_inLevel;
     Log("launch level %08X", level);
     if (g_role == Role::Client && g_selfJoined && !g_inLevel) {
         Log("client: back in the main menu, co-op over");
@@ -829,6 +915,10 @@ bool __cdecl LaunchLevelHook(CStruct* p, CScript* s)
             link::Send(link::kHostLeft, nullptr, 0);
         game::SpawnScript(game::Checksum("coop_close"));
     }
+    if (g_role == Role::Host && g_inLevel && g_story) {
+        uint32_t size = WriteCareer(g_buffer, sizeof(g_buffer));
+        g_launchCareer.assign(g_buffer, g_buffer + size);
+    }
     if (g_role == Role::Host && link::Connected() && g_peerOk && g_inLevel) {
         if (g_clientJoined)
             SendCareer();
@@ -849,7 +939,13 @@ bool __cdecl PrintfHook(CStruct* p, CScript* s)
 {
     const char* text = nullptr;
     if (p && game::GetString(p, 0, &text) && text)
-        Log("printf: %s", text);
+    {
+        uint32_t s = 0;
+        if (game::GetChecksum(p, game::Checksum("s"), &s))
+            Log("printf: %s [%08X]", text, s);
+        else
+            Log("printf: %s", text);
+    }
     return g_printf(p, s);
 }
 
@@ -858,7 +954,7 @@ bool __cdecl PrintfHook(CStruct* p, CScript* s)
 const char* const kWrappedScripts[] = {"goal_accept_trigger", "igc_element_skip", "PlayIGCScene", "Skater_PlayAnim", "swap_paks_for_bike", "do_load_unloadable",
                                        "do_unload_unloadable", "game_progress_got_trigger",
                                        "CreateLostConnectionDialog", "change_level", "CreateJoinRefusedDialog", "cancel_join_server",
-                                       "story_options_change_level", "Zone_LoadLastPlayed"};
+                                       "story_options_change_level", "Zone_LoadLastPlayed", "GotoNextChapter", "loadcurrentchapter"};
 
 bool WrapFunction(const char* name, game::CFunc hook, game::CFunc* original)
 {
@@ -919,7 +1015,9 @@ void RunCommand(const std::string& line)
             } else {
                 value = word;
             }
-            if (*value == '\'')
+            if (*value == '#')
+                game::AddChecksum(&p, key, std::strtoul(value + 1, nullptr, 16));
+            else if (*value == '\'')
                 game::AddString(&p, key, value + 1);
             else if (std::isdigit(static_cast<unsigned char>(*value)) || *value == '-')
                 game::AddInteger(&p, key, std::atoi(value));
@@ -935,6 +1033,12 @@ void RunCommand(const std::string& line)
         char* rest = nullptr;
         int ms = std::strtol(arg, &rest, 10);
         gamepad::Inject(rest + (*rest == ' '), ms);
+    } else if (!std::strcmp(verb, "cam")) { // where the camera is and looks, and the last label
+        if (auto* camera = game::Call<uint8_t*>(0x004EDAC0, 0)) {
+            const float* m = reinterpret_cast<const float*>(camera + 0x40);
+            Log("cam: %d %d %d look %.3f %.3f %.3f label %.0f %.0f near %.3f", static_cast<int>(m[12]),
+                static_cast<int>(m[13]), static_cast<int>(m[14]), m[8], m[9], m[10], g_labelX, g_labelY, g_labelNear);
+        }
     } else if (!std::strcmp(verb, "leave")) {
         LeaveCoop();
     } else if (!std::strcmp(verb, "watch")) {
@@ -1035,7 +1139,6 @@ void StopSpectate()
     game::SpawnScript(game::Checksum("coop_spectate_off"));
     Log("spectate: off");
 }
-bool SceneRunning() { int* v = ScriptInt("igc_playing"); return v && *v; }
 void ToggleSpectate()
 {
     if (g_spectated)
@@ -1049,7 +1152,7 @@ void ToggleSpectate()
     Log("spectate: on");
 }
 
-// The friend's name and distance over their head (a pos3D text element), about 20 times a second.
+// The friend's name and distance over their head 
 // Both skaters start goals and scenes in the same spot, one model inside the other: the friend's is hidden on this
 // screen during a scene and while they stand in this player.
 uint8_t* g_hiddenFriend = nullptr;
@@ -1079,11 +1182,7 @@ void HideFriendInside(uint8_t* self, uint8_t* other)
 
 void UpdateLabel()
 {
-    static DWORD next = 0;
     static bool shown = false;
-    if (GetTickCount() < next)
-        return;
-    next = GetTickCount() + 50;
     uint8_t* self = game::LocalSkater();
     uint8_t* other = InCoopSession() ? FriendSkater() : nullptr;
     HideFriendInside(g_inLevel ? self : nullptr, g_inLevel ? other : nullptr);
@@ -1101,15 +1200,16 @@ void UpdateLabel()
     std::snprintf(text, sizeof(text), "%s  %dm", name, static_cast<int>(d * 0.0254f));
     game::Params p;
     game::AddString(&p, game::Checksum("text"), text);
-    game::AddVector(&p, game::Checksum("pos"), b[0], b[1] + 85.0f, b[2]);
-    // Text in the world shrinks with the distance from the camera: about the same size on the screen near and far.
-    float away = d + 150.0f;
-    if (auto* camera = game::Call<uint8_t*>(0x004EDAC0, 0)) { // CViewportManager::sGetActiveCamera; its position
-        const float* c = reinterpret_cast<const float*>(camera + 0x70);
-        away = std::sqrt((c[0] - b[0]) * (c[0] - b[0]) + (c[1] - b[1]) * (c[1] - b[1]) + (c[2] - b[2]) * (c[2] - b[2]));
-    }
-    float scale = 0.9f * std::min(4.0f, std::max(0.07f, away / 1300.0f));
-    game::AddFloat(&p, game::Checksum("scale"), scale);
+    // Placed on the screen over their head: text in the world (pos3D) changes its size with the distance.
+    float point[4] = {b[0], b[1] + 82.0f, b[2], 1.0f}, x = 0, y = 0, z = 0, size = 0;
+    if (void* viewport = game::Call<void*>(0x004ED800, 0)) // CViewportManager::sGetActiveViewport, then its
+        size = game::This<float>(0x00431210, viewport, static_cast<float*>(point), &x, &y, &z); // TransformToScreenCoord
+    bool front = size > 0.0f && x > -200.0f && x < 840.0f && y > -200.0f && y < 680.0f;
+    g_labelX = x;
+    g_labelY = y;
+    g_labelNear = size;
+    game::AddFloat(&p, game::Checksum("x"), front ? x : -1000.0f); // off the screen when they are behind the camera
+    game::AddFloat(&p, game::Checksum("y"), front ? y : -1000.0f);
     game::SpawnScript(game::Checksum("coop_friend_label"), &p);
     shown = true;
 }
@@ -1154,6 +1254,20 @@ bool __fastcall TriggerScriptHook(void* node, void*, uint32_t name, uint32_t* ou
         return false;
     }
     return game::This<bool>(0x004149C0, node, name, out, assertType);
+}
+
+// Obj_MoveToNode: leaving during a chapter's opening scene ends that scene when the level is already unloaded, and its
+// last step puts the skater on a node of that level. No node, no move.
+void __fastcall MoveToNodeHook(void* motion, void*, CStruct* params, void* script)
+{
+    uint32_t name = 0;
+    game::This<bool>(0x004149C0, params, 0xA1DC81F9u, &name, 0); // Name
+    void* nodes = *reinterpret_cast<void**>(0x008A3BBC);
+    if (name && (!nodes || !game::This<void*>(0x00588330, nodes, name, 1))) {
+        Log("move to node %08X: not loaded, ignored", name);
+        return;
+    }
+    game::This<void>(0x00458D60, motion, params, script);
 }
 
 bool(__thiscall* g_playerCollision)(void*) = nullptr;
@@ -1244,6 +1358,17 @@ void __fastcall OnFrame(void* skate, void*)
         lookAt = GetTickCount() + 60000; // not again soon: the script clears the flag
         game::SpawnScript(game::Checksum("coop_level_runs"));
     }
+    // The friend starts a level where the host is: their own start can be in a part of the city that is still closed.
+    static DWORD readyAt = 0, askAt = 0;
+    if (!runs || SceneRunning())
+        readyAt = 0;
+    else if (!readyAt)
+        readyAt = GetTickCount();
+    g_levelReady = readyAt && GetTickCount() - readyAt > 1000;
+    if (g_startAtHost && g_levelReady && link::Connected() && GetTickCount() - askAt > 300) {
+        askAt = GetTickCount();
+        link::Send(link::kWhere, &g_level, sizeof(g_level));
+    }
     if (g_role != Role::Host || !runs)
         levelRuns = 0;
     else if (!levelRuns)
@@ -1252,7 +1377,7 @@ void __fastcall OnFrame(void* skate, void*)
         g_inviteFriend = false;
         if (link::Connected() && g_peerOk && !g_clientJoined) {
             Log("host: the level runs, the friend can join");
-            SendCareer();
+            SendCareer(g_story == game::Checksum("thug2") && SceneRunning() && GetTickCount() - levelRuns < 5000);
             link::Send(link::kJoinNow, g_settings.name, sizeof(g_settings.name));
         }
     }
@@ -1296,6 +1421,16 @@ void __fastcall OnFrame(void* skate, void*)
 
 // --- installation -----------------------------------------------------------------------------------------------
 
+// A cutscene file's "PlayerObject" is a copy of skater 0. In the friend's game that is the host's skater: use their own.
+void(__thiscall* g_cutsceneAddChecksum)(CStruct*, uint32_t, uint32_t) = nullptr; // the game's, or reTHAWed's hook there
+void __fastcall CutscenePlayerHook(CStruct* s, void*, uint32_t name, uint32_t value)
+{
+    if (name == game::Checksum("RefObjectName") && value == 0 && InCoopSession())
+        if (uint8_t* self = game::LocalSkater())
+            value = *reinterpret_cast<uint32_t*>(self + game::kId);
+    g_cutsceneAddChecksum(s, name, value);
+}
+
 void Retarget(uintptr_t site, void* hook, uintptr_t expected)
 {
     const uint8_t* code = reinterpret_cast<const uint8_t*>(site);
@@ -1334,6 +1469,11 @@ void __cdecl RegisterCFunctionsHook(const game::CFuncEntry* table, uint32_t coun
     Call<void>(kRegisterCFunctions, kFunctions, static_cast<uint32_t>(sizeof(kFunctions) / sizeof(kFunctions[0])));
     for (uintptr_t site : kContentInNetGameCalls)
         Retarget(site, reinterpret_cast<void*>(&ContentInNetGame), kManagerInNetGame);
+    const uint8_t addChecksum = 0xE8;
+    if (patch::Matches(0x0048FE33, &addChecksum, 1)) {
+        g_cutsceneAddChecksum = reinterpret_cast<decltype(g_cutsceneAddChecksum)>(0x0048FE38 + *reinterpret_cast<const int32_t*>(0x0048FE34));
+        patch::RetargetCall(0x0048FE33, reinterpret_cast<void*>(&CutscenePlayerHook));
+    }
     Retarget(kJoinRequestGameModeCall, reinterpret_cast<void*>(&GameModeNameForJoin), kGameModeName);
     const uint8_t lobbyCheck[] = {0x8B, 0xCE, 0xFF, 0x52, 0x48}; // mov ecx, esi; call [edx+48h] (IsNetLobby)
     if (patch::Matches(0x004A6680, lobbyCheck, sizeof(lobbyCheck))) {
@@ -1348,6 +1488,7 @@ void __cdecl RegisterCFunctionsHook(const game::CFuncEntry* table, uint32_t coun
         patch::RetargetCall(0x00475122, reinterpret_cast<void*>(&TriggerScriptHook));
     else
         Log("trigger code: unexpected bytes, left alone");
+    Retarget(0x00459DA4, reinterpret_cast<void*>(&MoveToNodeHook), 0x00458D60);
     const uint8_t matchUpdate[] = {0x8B, 0x0D, 0xB8, 0x1D, 0x75, 0x00, 0x8B, 0x49, 0x10, 0x8B, 0x11, 0xFF, 0x52, 0x50};
     if (patch::Matches(0x0055110D, matchUpdate, sizeof(matchUpdate))) {
         const uint8_t call[] = {0xE8, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};

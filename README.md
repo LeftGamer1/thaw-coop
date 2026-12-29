@@ -46,7 +46,8 @@ The host plays their own Story Mode; the friend joins and skates in the same wor
   after co-op.
 - Shared goals: a goal one player takes starts for both and is won once both have done it.
 - Scenes play for both; a skip by either player skips them for both.
-- Both change level together.
+- Both change level together; the friend starts each level where the host is.
+- With reTHAWed, its **Tony Hawk's Underground 2 story** works in co-op too: same chapter, goals and cutscenes for both.
 - Your friend's name and distance over their skater, teleport to your friend, watch your friend, chat.
 - BMX: either player can ride, and the other one sees it.
 - Saving in co-op: the host saves as usual, the friend's save keeps the friend's own story.
@@ -100,6 +101,8 @@ The keys and the other settings are in `coop.ini`, with comments: `skip_intro`, 
 - A goal done by one player and still waiting for the friend is dropped when the level changes: do it again there.
 - Goals picked at random (cash, graffiti) may differ between the two players.
 - If a story scene hangs on a line, skip it as usual.
+- THUG2 story: both skate as their own Classic skater (reTHAWed does that), and each player watches or skips the big
+  cutscenes on their own. Only a few chapters were tested, not the whole story.
 
 ### Help wanted
 
@@ -139,7 +142,8 @@ Like the mod? [Support the author](https://www.donationalerts.com/r/leftgamerr)
   скейтер возвращаются.
 - Общие задания: взятое одним задание запускается у обоих и засчитывается, когда его выполнили оба.
 - Сцены идут у обоих, пропуск у любого пропускает у обоих.
-- Переход между уровнями вдвоём.
+- Переход между уровнями вдвоём; друг появляется в уровне там же, где хост.
+- С reTHAWed в коопе работает и его **сюжет Tony Hawk's Underground 2**: общие главы, задания и катсцены.
 - Имя друга и расстояние до него, телепорт к другу, наблюдение за другом, чат.
 - BMX: кататься может любой игрок, второй это видит.
 - Сохранения в коопе: хост сохраняется как обычно, в сейв друга пишется его собственная история.
@@ -192,6 +196,8 @@ Like the mod? [Support the author](https://www.donationalerts.com/r/leftgamerr)
 - Задание, которое один уже выполнил, а второй ещё нет, при смене уровня сбрасывается: его надо сделать заново.
 - Случайные задания (деньги, граффити) у игроков могут не совпадать.
 - Если сюжетная сцена застряла на реплике, пропустите её как обычно.
+- Сюжет THUG2: оба катаются за своего «классического» скейтера (так устроено в reTHAWed), большие катсцены каждый
+  смотрит или пропускает сам. Проверены только отдельные главы, не весь сюжет.
 
 ### Нужна помощь
 

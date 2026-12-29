@@ -17,6 +17,8 @@ enum Type : uint32_t {
     kHostLeft = 9,   // host -> client: the host left the story (back at its main menu)
     kNewStory = 12,  // host -> client: a new story starts: choose your skater too
     kWrongGame = 11, // host -> client: the host's u32 game variant, not the client's; no co-op
+    kWhere = 13,     // client -> host: u32 level; my level runs, where are you in it?
+    kHere = 14,      // host -> client: u32 level, float x, y, z: start here
     kGoalDone = 10,  // either way: u32 goal name; a shared goal done here, waiting for the other player
 };
 
